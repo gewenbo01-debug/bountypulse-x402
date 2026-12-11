@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.gewenbo01-debug/bountypulse-x402",
+  "title": "BountyPulse x402 — Escrow-Verified Bounty, Grant & Anti-Slop Radar",
+  "description": "Zero-key live Opire, Superteam, GitHub & Web3 Grant feed with bot-saturation & synthetic trap grading.",
+  "repository": {
+    "url": "https://github.com/gewenbo01-debug/bountypulse-x402",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://bounty.psyverse.fun/mcp"
+    }
+  ]
+}

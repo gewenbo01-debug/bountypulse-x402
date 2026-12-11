@@ -1,0 +1,29 @@
+{
+  "name": "bountypulse-x402",
+  "version": "1.0.0",
+  "description": "Zero-API-key Escrow-Verified Bounty, Web3 Grant & Anti-Slop Saturation Radar (Remote MCP, CLI, $19 Hunter Kit & x402 Base USDC).",
+  "type": "module",
+  "main": "server.js",
+  "bin": {
+    "bountypulse-x402": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/verify.mjs"
+  },
+  "keywords": [
+    "bounty-radar",
+    "web3-grants",
+    "opire",
+    "superteam",
+    "anti-slop",
+    "x402",
+    "mcp",
+    "base-usdc"
+  ],
+  "author": "GeWenbo (gewenbo.eth)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}
