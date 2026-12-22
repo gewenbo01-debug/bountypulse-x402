@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * BountyPulse x402 CLI & local stdio MCP Server.
+ * BountyPulse x402 CLI & local stdio MCP Server v1.1.0.
  * Usage:
+ *   npx -y github:gewenbo01-debug/bountypulse-x402 --bidcheck [--requester 0x...] [--csv]
  *   npx -y github:gewenbo01-debug/bountypulse-x402 --feed --agent-only
  *   npx -y github:gewenbo01-debug/bountypulse-x402 --audit https://github.com/radumarias/rencfs/issues/3
  *   npx -y github:gewenbo01-debug/bountypulse-x402 --grants --ecosystem Base
@@ -9,7 +10,13 @@
  */
 
 import readline from "node:readline";
-import { auditBountyTarget, fetchLiveBountyFeed, getGrantsFeed } from "../src/bountyEngine.js";
+import {
+  auditBountyTarget,
+  auditTaskmarketRequesters,
+  fetchLiveBountyFeed,
+  getGrantsFeed,
+  getSampleBidcheck,
+} from "../src/bountyEngine.js";
 import { handleMcpRequest } from "../src/mcp.js";
 
 function parseArgs(argv) {
@@ -18,6 +25,11 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "--stdio") out.stdio = true;
     else if (a === "--feed") out.feed = true;
+    else if (a === "--bidcheck") out.bidcheck = true;
+    else if (a === "--requester" && argv[i + 1]) out.requester = argv[++i];
+    else if (a === "--chain" && argv[i + 1]) out.chain = argv[++i];
+    else if (a === "--csv") out.csv = true;
+    else if (a === "--sample") out.sample = true;
     else if (a === "--agent-only") out.agentOnly = true;
     else if (a === "--include-slop") out.excludeSlop = false;
     else if (a === "--source" && argv[i + 1]) out.source = argv[++i];
@@ -52,7 +64,20 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.stdio) return runStdio();
   if (args.help) {
-    console.log("BountyPulse x402 CLI — --feed [--agent-only], --audit <url>, --grants [--ecosystem Base], --stdio");
+    console.log(
+      "BountyPulse x402 CLI — --bidcheck [--requester 0x...] [--csv] [--sample], --feed [--agent-only], --audit <url>, --grants [--ecosystem Base], --stdio"
+    );
+    return;
+  }
+  if (args.bidcheck) {
+    const res = args.sample
+      ? getSampleBidcheck()
+      : await auditTaskmarketRequesters({
+          requester: args.requester || "",
+          chain: args.chain || "base",
+          limit: args.limit || 5,
+        });
+    console.log(args.csv ? res.csvExport : JSON.stringify(res, null, 2));
     return;
   }
   if (args.audit) {

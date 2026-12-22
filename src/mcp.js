@@ -1,12 +1,15 @@
 /**
- * Streamable HTTP & stdio MCP Server for BountyPulse x402.
+ * Streamable HTTP & stdio MCP Server for BountyPulse x402 v1.1.0.
  */
 
 import {
   auditBountyTarget,
+  auditTaskmarketRequesters,
   fetchLiveBountyFeed,
   getGrantsFeed,
+  getSampleBidcheck,
   validateAuditParams,
+  validateBidcheckParams,
   validateFeedParams,
 } from "./bountyEngine.js";
 import { PRICING, SERVICE_ID, SERVICE_NAME, SERVICE_VERSION } from "./config.js";
@@ -16,7 +19,7 @@ export const MCP_TOOLS = [
   {
     name: "scan_clean_bounties",
     description:
-      "Scan live Opire escrow, Superteam Earn, and GitHub bounty issues with deterministic filtering against synthetic benchmark repos, CAPTCHA lures, and bot swarms.",
+      "Scan live Taskmarket (Base), Opire escrow, Superteam Earn, and GitHub bounty issues with deterministic filtering against synthetic benchmark repos, CAPTCHA lures, and bot swarms.",
     annotations: {
       title: "Scan Clean Bounties (Free Preview)",
       readOnlyHint: true,
@@ -28,7 +31,11 @@ export const MCP_TOOLS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        source: { type: "string", enum: ["all", "opire", "superteam", "github"], description: "Source filter" },
+        source: {
+          type: "string",
+          enum: ["all", "taskmarket", "opire", "superteam", "github"],
+          description: "Source filter",
+        },
         minRewardUsd: { type: "number", description: "Minimum USD reward filter" },
         maxCompetition: { type: "number", description: "Maximum claimers/comments/submissions" },
         agentOnly: { type: "boolean", description: "Exclude HUMAN_ONLY and trap listings" },
@@ -84,9 +91,32 @@ export const MCP_TOOLS = [
     },
   },
   {
+    name: "audit_taskmarket_bidcheck",
+    description:
+      "Compare Taskmarket bounties on Base by submission competition, estimated entry fee, requester payout rate, timeouts, self-awards, and Basescan payout links (Free preview or sample).",
+    annotations: {
+      title: "Taskmarket Bidcheck Audit (Free Preview)",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        requester: { type: "string", description: "Optional 0x Taskmarket requester wallet on Base" },
+        requesters: { type: "string", description: "Optional comma-separated list of up to 10 0x wallets" },
+        chain: { type: "string", enum: ["base", "tempo", "all"], description: "Taskmarket chain (default base)" },
+        limit: { type: "integer", description: "Max active requesters to compare (1-10)" },
+        sample: { type: "boolean", description: "Return deterministic offline sample payload" },
+      },
+    },
+  },
+  {
     name: "get_bounties_feed_paid",
     description:
-      "Paid x402 route ($0.005 Base USDC): live filtered Opire, Superteam & GitHub bounty feed with SHA-256 auditReceipt.",
+      "Paid x402 route ($0.005 Base USDC): live filtered Taskmarket, Opire, Superteam & GitHub bounty feed with SHA-256 auditReceipt.",
     annotations: {
       title: "Paid Bounty Feed (x402 $0.005)",
       readOnlyHint: true,
@@ -98,7 +128,7 @@ export const MCP_TOOLS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        source: { type: "string", enum: ["all", "opire", "superteam", "github"] },
+        source: { type: "string", enum: ["all", "taskmarket", "opire", "superteam", "github"] },
         minRewardUsd: { type: "number" },
         maxCompetition: { type: "number" },
         agentOnly: { type: "boolean" },
@@ -111,7 +141,7 @@ export const MCP_TOOLS = [
   {
     name: "audit_bounty_paid",
     description:
-      "Paid x402 route ($0.004 Base USDC): deep single-bounty ROI, escrow & saturation audit with SHA-256 auditReceipt.",
+      "Paid x402 route ($0.004 Base USDC): deep single-bounty ROI, escrow & trap audit with SHA-256 auditReceipt.",
     annotations: {
       title: "Paid Bounty Audit (x402 $0.004)",
       readOnlyHint: true,
@@ -128,6 +158,28 @@ export const MCP_TOOLS = [
         description: { type: "string" },
         rewardUsd: { type: "number" },
         claimers: { type: "integer" },
+      },
+    },
+  },
+  {
+    name: "audit_taskmarket_bidcheck_paid",
+    description:
+      "Paid x402 route ($0.005 Base USDC): full Taskmarket Base requester history, self-award & timeout audit across 1-10 wallets with CSV export & SHA-256 auditReceipt.",
+    annotations: {
+      title: "Paid Taskmarket Bidcheck (x402 $0.005)",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        requester: { type: "string" },
+        requesters: { type: "string" },
+        chain: { type: "string", enum: ["base", "tempo", "all"] },
+        limit: { type: "integer" },
       },
     },
   },
@@ -191,7 +243,7 @@ export async function handleMcpRequest({ body, headers = {}, baseUrl = "https://
       body: jsonRpcResult(id, {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: SERVICE_ID, title: SERVICE_NAME, version: SERVICE_VERSION },
+        serverInfo: { name: `io.github.gewenbo01-debug/${SERVICE_ID}`, title: SERVICE_NAME, version: SERVICE_VERSION },
       }),
     };
   }
@@ -239,6 +291,28 @@ export async function handleMcpRequest({ body, headers = {}, baseUrl = "https://
           }),
         };
       }
+      if (name === "audit_taskmarket_bidcheck") {
+        if (args.sample) {
+          const result = getSampleBidcheck();
+          return {
+            status: 200,
+            body: jsonRpcResult(id, {
+              content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+              structuredContent: result,
+            }),
+          };
+        }
+        const inputErr = validateBidcheckParams(args);
+        if (inputErr) return { status: 400, body: jsonRpcError(id, -32602, inputErr) };
+        const result = await auditTaskmarketRequesters(args);
+        return {
+          status: 200,
+          body: jsonRpcResult(id, {
+            content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+            structuredContent: result,
+          }),
+        };
+      }
       if (name === "get_bounties_feed_paid") {
         return runPaidMcpTool({
           id,
@@ -247,7 +321,7 @@ export async function handleMcpRequest({ body, headers = {}, baseUrl = "https://
           baseUrl,
           amountAtomic: PRICING.feedAtomic,
           resourcePath: "/api/bounties/feed",
-          description: "Live filtered Opire, Superteam & GitHub bounty feed ($0.005 Base USDC)",
+          description: "Live filtered Taskmarket, Opire, Superteam & GitHub bounty feed ($0.005 Base USDC)",
           validateFn: () => validateFeedParams(args),
           runner: () => fetchLiveBountyFeed(args),
         });
@@ -263,6 +337,19 @@ export async function handleMcpRequest({ body, headers = {}, baseUrl = "https://
           description: "Single bounty ROI, escrow & trap audit ($0.004 Base USDC)",
           validateFn: () => validateAuditParams(args),
           runner: () => auditBountyTarget(args),
+        });
+      }
+      if (name === "audit_taskmarket_bidcheck_paid") {
+        return runPaidMcpTool({
+          id,
+          headers,
+          params,
+          baseUrl,
+          amountAtomic: PRICING.bidcheckAtomic,
+          resourcePath: "/api/bounties/bidcheck",
+          description: "Taskmarket Base bounty competition, entry fee & requester history audit ($0.005 Base USDC)",
+          validateFn: () => validateBidcheckParams(args),
+          runner: () => auditTaskmarketRequesters(args),
         });
       }
       return { status: 404, body: jsonRpcError(id, -32601, `Unknown tool: ${name}`) };

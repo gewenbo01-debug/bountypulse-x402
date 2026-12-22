@@ -93,7 +93,7 @@ function layoutHtml({ title, description, canonicalUrl, extraHead = "", bodyHtml
         <a href="#grants">Web3 Grants</a>
         <a href="#x402">x402 & MCP</a>
         <a href="#checkout">Hunter Kit ($19)</a>
-        <a href="${HUB_URL}">All-37-Kit ($59)</a>
+        <a href="${HUB_URL}">Sovereign Bundle ($59)</a>
       </div>
     </nav>
     ${bodyHtml}
@@ -151,18 +151,18 @@ export function renderHomePage({ liveFeed, grantsFeed }) {
     <section class="card">
       <div>
         <span class="pill">Zero API Keys</span>
-        <span class="pill">Opire + Superteam + GitHub + Grants</span>
+        <span class="pill">Taskmarket Bidcheck + Opire + Superteam + GitHub</span>
         <span class="pill">$0.003–$0.005 Base USDC x402</span>
-        <span class="pill">Remote MCP + Local CLI</span>
+        <span class="pill">7 MCP Tools + CLI</span>
       </div>
-      <h1>Stop Wasting 12+ Hours on Dead Algora 404s, Synthetic Traps &amp; 38-Bot Swarms</h1>
+      <h1>Stop Wasting 12+ Hours on Dead Algora 404s, Self-Award Traps &amp; 38-Bot Swarms</h1>
       <p style="color:#e2e8f0;font-size:1.03rem;">
-        Developers and coding agents lose $199/mo and 12 hours chasing synthetic <code>bounty-tmplpath</code> eval repos and 38-bot Opire swarms ($0.10/call rivals charge 20x more). Across 97 trials and 1,000 tests over 14 days, we built deterministic anti-slop scoring—so bots and solo builders only ship verified USDC bounties and $2.5k–$100k grants in 80ms.
+        Developers and coding agents lose $199/mo and 12 hours chasing synthetic <code>bounty-tmplpath</code> eval repos, Taskmarket timeout requesters, and 38-bot swarms ($0.02–$0.10/call rivals charge 4–20x more). Across 97 trials and 1,000 tests over 14 days, we built deterministic anti-slop &amp; Base requester history auditing—so bots and solo builders verify payouts, self-awards, and $2.5k–$100k grants in 80ms.
       </p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
-        <a class="btn" href="#scanner">Run Live Bounty Audit</a>
+        <a class="btn" href="#scanner">Run Live Bidcheck &amp; Bounty Audit</a>
         <a class="btn btn-ghost" href="/api/sample-kit">Download Free 2-File Starter ZIP</a>
-        <a class="btn btn-ghost" href="#checkout">Unlock 8-File Pro Hunter Kit ($19)</a>
+        <a class="btn btn-ghost" href="#checkout">Unlock 9-File Pro Hunter Kit ($19)</a>
       </div>
     </section>
 
@@ -175,14 +175,19 @@ export function renderHomePage({ liveFeed, grantsFeed }) {
           <input id="audit-url" value="https://github.com/radumarias/rencfs/issues/3" placeholder="https://github.com/owner/repo/issues/123" />
         </div>
         <div>
+          <label class="mono">Taskmarket Base Requester Wallet (Optional 0x...)</label>
+          <input id="bidcheck-wallet" placeholder="Omit to scan top active Base requesters" />
+        </div>
+        <div>
           <label class="mono">Optional Manual Title (if testing offline text)</label>
           <input id="audit-title" placeholder="e.g. Auto Solve hcaptcha or Fix parser ($200 USDC)" />
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;">
-        <button id="btn-audit" type="button">Audit Opportunity Free</button>
+        <button id="btn-bidcheck" type="button">Run Taskmarket Bidcheck Free</button>
+        <button id="btn-audit" type="button" class="btn-ghost">Audit Issue Free</button>
         <button id="btn-feed" type="button" class="btn-ghost">Refresh Live Clean Feed</button>
-        <a id="report-link" class="btn btn-ghost" href="/report?url=https%3A%2F%2Fgithub.com%2Fradumarias%2Frencfs%2Fissues%2F3">Open Shareable Report</a>
+        <a id="report-link" class="btn btn-ghost" href="/report?mode=bidcheck">Open Shareable Report</a>
       </div>
       <pre id="scan-out" style="margin-top:14px;">Click "Audit Opportunity Free" or "Refresh Live Clean Feed" to inspect live escrow &amp; saturation scoring.</pre>
 
@@ -207,20 +212,20 @@ export function renderHomePage({ liveFeed, grantsFeed }) {
       <div class="grid">
         <div>
           <p class="mono"><strong>Paid Base USDC Endpoints:</strong></p>
-          <p class="mono">GET /api/bounties/feed ($0.005 USDC)<br/>GET /api/bounties/audit ($0.004 USDC)<br/>GET /api/grants/feed ($0.003 USDC)</p>
+          <p class="mono">GET|POST /api/bounties/bidcheck ($0.005 USDC)<br/>GET /api/bounties/feed ($0.005 USDC)<br/>GET /api/bounties/audit ($0.004 USDC)<br/>GET /api/grants/feed ($0.003 USDC)</p>
         </div>
         <div>
           <p class="mono"><strong>Remote MCP &amp; Zero-Key CLI:</strong></p>
-          <pre>npx -y github:gewenbo01-debug/bountypulse-x402 --feed --agent-only
-npx -y github:gewenbo01-debug/bountypulse-x402 --audit https://github.com/radumarias/rencfs/issues/3
+          <pre>npx -y github:gewenbo01-debug/bountypulse-x402 --bidcheck
+npx -y github:gewenbo01-debug/bountypulse-x402 --feed --agent-only
 npx -y github:gewenbo01-debug/bountypulse-x402 --stdio</pre>
         </div>
       </div>
     </section>
 
     <section id="checkout" class="card">
-      <h2>Unlock the 8-File Pro Autonomous Hunter Kit — $${PRICING.kitUsd} (0% Platform Fee)</h2>
-      <p>Includes <span class="mono">${manifest.totalFiles} files (${manifest.totalBytes} bytes)</span>: multi-source Opire/Superteam/GitHub scanner, anti-slop filter, proposal generator, self-hostable x402 feed server, and Base/OP/ESP/NLnet grants playbook.</p>
+      <h2>Unlock the 9-File Pro Autonomous Hunter Kit — $${PRICING.kitUsd} (0% Platform Fee)</h2>
+      <p>Includes <span class="mono">${manifest.totalFiles} files (${manifest.totalBytes} bytes)</span>: Taskmarket Base Bidcheck requester auditor, multi-source Opire/Superteam/GitHub scanner, anti-slop filter, proposal generator, self-hostable x402 feed server, and Base/OP/ESP/NLnet grants playbook.</p>
       <div class="grid">
         <div>
           <label class="mono">1) Send $${PRICING.kitUsd} USDC/USDT to <span class="mono">${PAY_TO_ADDRESS}</span> (gewenbo.eth)</label>
@@ -234,8 +239,8 @@ npx -y github:gewenbo01-debug/bountypulse-x402 --stdio</pre>
           <pre id="tx-out" style="margin-top:10px;">Instant automated verification across Base, Arbitrum, Polygon, Ethereum &amp; Optimism.</pre>
         </div>
         <div>
-          <p class="mono"><strong>Upgrade to All-37-Kit Sovereign Bundle ($59):</strong></p>
-          <p>Get BountyPulse Pro Kit + 36 other production x402/MCP/SaaS kits in one $59 download at <a href="${HUB_URL}">sovereign-ai.psyverse.fun</a>.</p>
+          <p class="mono"><strong>Upgrade to Sovereign AI Bundle ($59):</strong></p>
+          <p>Get BountyPulse Pro Kit + our full suite of production x402/MCP/SaaS kits in one $59 download at <a href="${HUB_URL}">sovereign-ai.psyverse.fun</a>.</p>
           <p class="mono"><strong>SEO &amp; Architecture Guides:</strong></p>
           <ul>${BOUNTYPULSE_GUIDES.map((g) => `<li><a href="/guides/${esc(g.slug)}">${esc(g.title)}</a></li>`).join("")}</ul>
         </div>
@@ -243,6 +248,13 @@ npx -y github:gewenbo01-debug/bountypulse-x402 --stdio</pre>
     </section>
 
     <script>
+      document.getElementById('btn-bidcheck').addEventListener('click', async () => {
+        const w = document.getElementById('bidcheck-wallet').value.trim();
+        const q = w ? 'requester=' + encodeURIComponent(w) : 'limit=5';
+        document.getElementById('report-link').href = '/report?mode=bidcheck' + (w ? '&requester=' + encodeURIComponent(w) : '');
+        const r = await fetch('/api/preview/bidcheck?' + q);
+        document.getElementById('scan-out').textContent = JSON.stringify(await r.json(), null, 2);
+      });
       document.getElementById('btn-audit').addEventListener('click', async () => {
         const u = document.getElementById('audit-url').value.trim();
         const t = document.getElementById('audit-title').value.trim();
@@ -315,17 +327,49 @@ export function renderBadgeSvg(audit) {
 }
 
 export function renderGuidePage(guide) {
+  const defaultFaqs = [
+    {
+      q: "How does BountyPulse detect synthetic GitHub and Taskmarket traps?",
+      a: "It checks repo stars, synthetic benchmark patterns, CAPTCHA lures, Taskmarket expired/timeout rates, and whether primaryAward.workerAddress equals the requester wallet.",
+    },
+    {
+      q: "Which payment rail does BountyPulse x402 accept?",
+      a: "All paid API routes accept exact EIP-3009 USDC on Base Mainnet (eip155:8453) from $0.003 to $0.005 per call.",
+    },
+    {
+      q: "Can Claude Code, Cursor, or OpenClaw connect via MCP?",
+      a: "Yes. Connect Streamable HTTP MCP at https://bounty.psyverse.fun/mcp or run npx -y github:gewenbo01-debug/bountypulse-x402 --stdio locally.",
+    },
+    {
+      q: "Does Taskmarket Bidcheck support CSV export and Basescan links?",
+      a: "Yes. Pass format=csv or inspect csvExport alongside escrowUrl links pointing to basescan.org/tx/.",
+    },
+  ];
+  const faqs = [...guide.faq];
+  for (const df of defaultFaqs) {
+    if (faqs.length >= 5) break;
+    if (!faqs.some((x) => x.q === df.q)) faqs.push(df);
+  }
+  const pitfalls = guide.pitfalls || [
+    "Chasing unverified GitHub bounties with 15+ bot comments drops net expected payout below $3/hour.",
+    "Taskmarket requesters with high expired timeout ratios or self-award history waste Base gas and LLM tokens.",
+    "Single-endpoint x402 wrappers charge $0.02/call ($200/10k calls), 4x higher than BountyPulse ($0.005/call).",
+  ];
+  const tradeoff =
+    guide.tradeoff ||
+    "Choose single-purpose $0.02/call Bidcheck wrappers if your downstream job expects their exact legacy column order. Choose BountyPulse x402 ($0.005/call) for 75% lower cost, combined Taskmarket + Opire + Superteam + GitHub coverage, 7 MCP tools, and the $19 self-hosted kit.";
+
   const faqSchema = `<script type="application/ld+json">${JSON.stringify({
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: guide.faq.map((f) => ({
+    mainEntity: faqs.map((f) => ({
       "@type": "Question",
       name: f.q,
       acceptedAnswer: { "@type": "Answer", text: f.a },
     })),
   })}</script>`;
 
-  const faqHtml = guide.faq
+  const faqHtml = faqs
     .map((f) => `<div class="card"><h3>${esc(f.q)}</h3><p>${esc(f.a)}</p></div>`)
     .join("");
 
@@ -339,8 +383,54 @@ export function renderGuidePage(guide) {
         <span class="pill">BountyPulse Playbook</span>
         <h1>${esc(guide.title)}</h1>
         <p style="color:#e2e8f0;">${esc(guide.description)}</p>
-        <a class="btn" href="/">Run Live Anti-Slop Scanner</a>
+        ${guide.summary ? `<p>${esc(guide.summary)}</p>` : ""}
+        <h2>Common Bounty &amp; Bidcheck Pitfalls</h2>
+        <ul>${pitfalls.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+        <h2>Provider &amp; Pricing Comparison</h2>
+        <table>
+          <thead><tr><th>Provider</th><th>Cost / 10k Scans</th><th>Coverage</th><th>MCP + Self-Host</th></tr></thead>
+          <tbody>
+            <tr><td><strong>BountyPulse x402</strong></td><td>$50 ($0.005/call)</td><td>Taskmarket + Opire + Superteam + GitHub</td><td>7 MCP Tools + $19 ZIP</td></tr>
+            <tr><td>Single-Chain Bidcheck Wrapper</td><td>$200 ($0.02/call)</td><td>Taskmarket Only</td><td>REST Only</td></tr>
+            <tr><td>Manual Explorer Inspection</td><td>12+ hrs/mo labor</td><td>Manual per-tx lookup</td><td>No Automation</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:12px;"><strong>Honest Tradeoff:</strong> ${esc(tradeoff)}</p>
+        <h2>Interactive Bounty Audit Cost Calculator</h2>
+        <div class="grid" style="margin:10px 0;">
+          <div>
+            <label class="mono">Monthly Agent Bounty Checks</label>
+            <input id="bpCalls" type="number" value="2000" min="50" step="50" />
+          </div>
+          <div>
+            <label class="mono">Endpoint Route</label>
+            <select id="bpRoute">
+              <option value="0.005">Taskmarket Bidcheck / Feed ($0.005)</option>
+              <option value="0.004">Single Bounty Audit ($0.004)</option>
+              <option value="0.003">Web3 Grants Feed ($0.003)</option>
+            </select>
+          </div>
+        </div>
+        <pre id="bpCalcOut">2000 checks/mo -> BountyPulse: $10.00 vs $40.00 ($0.02 Bidcheck rival) — save $30.00/mo.</pre>
+        <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;">
+          <a class="btn" href="/">Run Live Anti-Slop Scanner</a>
+          <a class="btn btn-ghost" href="/api/sample/bidcheck">Sample Bidcheck JSON</a>
+        </div>
       </section>
-      ${faqHtml}`,
+      ${faqHtml}
+      <script>
+        function updateBpCalc() {
+          const calls = Math.max(1, Number(document.getElementById('bpCalls').value || 2000));
+          const unit = Number(document.getElementById('bpRoute').value || 0.005);
+          const ours = (calls * unit).toFixed(2);
+          const rival = (calls * 0.02).toFixed(2);
+          const save = (Number(rival) - Number(ours)).toFixed(2);
+          document.getElementById('bpCalcOut').textContent =
+            calls + ' checks/mo -> BountyPulse: $' + ours + ' | $0.02 Bidcheck rival: $' + rival + ' (save $' + save + ') | Self-host ZIP: $19 one-time.';
+        }
+        document.getElementById('bpCalls').addEventListener('input', updateBpCalc);
+        document.getElementById('bpRoute').addEventListener('change', updateBpCalc);
+        updateBpCalc();
+      </script>`,
   });
 }

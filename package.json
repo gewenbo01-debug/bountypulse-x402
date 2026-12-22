@@ -1,7 +1,7 @@
 {
   "name": "bountypulse-x402",
-  "version": "1.0.0",
-  "description": "Zero-API-key Escrow-Verified Bounty, Web3 Grant & Anti-Slop Saturation Radar (Remote MCP, CLI, $19 Hunter Kit & x402 Base USDC).",
+  "version": "1.1.0",
+  "description": "Zero-API-key Taskmarket Bidcheck, Opire, Superteam & GitHub Escrow-Verified Bounty, Grant & Anti-Slop Radar (Remote MCP, CLI, $19 Hunter Kit & x402 Base USDC).",
   "type": "module",
   "main": "server.js",
   "bin": {
@@ -13,6 +13,8 @@
   },
   "keywords": [
     "bounty-radar",
+    "taskmarket",
+    "bidcheck",
     "web3-grants",
     "opire",
     "superteam",

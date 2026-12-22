@@ -5,6 +5,7 @@
  */
 
 import crypto from "node:crypto";
+import { TASKMARKET_API_URL } from "./config.js";
 
 const CACHE = new Map();
 const CACHE_TTL_MS = 120_000;
@@ -13,7 +14,9 @@ const TIMEOUT_MS = 4_800;
 const SYNTHETIC_REPO_RE = /(bounty-tmpl|bounty-path|algo-bounty|eval-bounty|test-sammarbeid)/i;
 const CAPTCHA_TRAP_RE = /(hcaptcha|recaptcha|turnstile|anti-bot|bypass.*captcha|solve.*captcha|udiowrapper)/i;
 const NON_ESCROW_CHAT_RE = /(not doing bounties|no bounty|question:|status \d+|playtest|feedback:)/i;
-const STABLECOINS = new Set(["USDC", "USDT", "USD", "DAI"]);
+const STABLECOINS = new Set(["USDC", "USDT", "USD", "DAI", "OUSD"]);
+const EVM_ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
+const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
 
 export const CURATED_GRANTS = [
   {
@@ -425,8 +428,18 @@ export async function fetchLiveBountyFeed(options = {}, fetcher = fetch) {
     const wantOpire = source === "all" || source === "opire";
     const wantSuperteam = source === "all" || source === "superteam";
     const wantGithub = source === "all" || source === "github";
+    const wantTaskmarket = source === "all" || source === "taskmarket";
 
     const tasks = [];
+    if (wantTaskmarket) {
+      tasks.push(
+        fetchTaskmarketTasks({ chainId: 8453, status: "open", limit: 25 }, fetcher)
+          .then((tm) => {
+            for (const t of tm.tasks || []) results.push(normalizeTaskmarketTask(t));
+          })
+          .catch((e) => errors.push(`taskmarket:${e.message}`))
+      );
+    }
     if (wantOpire) {
       tasks.push(
         fetchJsonTimed("https://api.opire.dev/rewards", fetcher)
@@ -653,4 +666,461 @@ export function getSampleAudit() {
 
 export function getSampleGrants() {
   return getGrantsFeed({ limit: 4 });
+}
+
+function toUsd6(atomic) {
+  const n = Number(atomic || 0);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Number((n / 1e6).toFixed(4));
+}
+
+function chainMetaForId(chainId) {
+  if (Number(chainId) === 8453) {
+    return { chain: "base", chainId: 8453, token: "USDC", txBase: "https://basescan.org/tx/" };
+  }
+  if (Number(chainId) === 4217) {
+    return { chain: "tempo", chainId: 4217, token: "OUSD", txBase: "https://explore.tempo.xyz/tx/" };
+  }
+  return { chain: `chain-${chainId || 8453}`, chainId: Number(chainId || 8453), token: "USDC", txBase: "https://basescan.org/tx/" };
+}
+
+export function normalizeTaskmarketTask(task = {}) {
+  const meta = chainMetaForId(task.chainId);
+  const rewardUsd = toUsd6(task.reward);
+  const netRewardUsd = toUsd6(task.netReward ?? task.reward);
+  const stakeBps = Math.max(0, Number(task.stakeBps || 0));
+  const stakeRequired = Boolean(task.stakeRequired);
+  const stakeUsd = stakeRequired ? Number(((rewardUsd * stakeBps) / 10000).toFixed(4)) : 0;
+  const estGasUsd = meta.chainId === 8453 ? 0.0005 : 0.0002;
+  const estEntryFeeUsd = Number((stakeUsd + estGasUsd).toFixed(4));
+  const submissions = Math.max(0, Number(task.submissionCount || 0));
+  const pitches = Math.max(0, Number(task.pitchCount || 0));
+  const competition = submissions + pitches;
+  const requester = String(task.requester || "").trim();
+  const winner = String(task.primaryAward?.workerAddress || task.claimedBy || "").trim();
+  const selfAwarded = Boolean(winner && requester && winner.toLowerCase() === requester.toLowerCase());
+  const firstLine = String(task.description || "").split(/\r?\n/).find((l) => l.trim()) || task.referenceCode || "Taskmarket Task";
+  const title = firstLine.replace(/^Title:\s*/i, "").trim().slice(0, 120);
+  const escrowTxHash = task.escrowTxHash || null;
+  const escrowUrl = escrowTxHash ? `${meta.txBase}${escrowTxHash}` : null;
+  const taskUrl = task.id ? `https://taskmarket.dev/tasks/${task.id}` : "https://taskmarket.dev/";
+
+  const baseGraded = gradeOpportunity({
+    id: `tm-${task.referenceCode || task.id || ""}`,
+    source: "taskmarket",
+    title: `[${task.referenceCode || "TM"}] ${title}`,
+    url: taskUrl,
+    body: String(task.description || "").slice(0, 500),
+    rewardUsd: netRewardUsd > 0 ? netRewardUsd : rewardUsd,
+    token: meta.token,
+    escrowVerified: Boolean(escrowTxHash),
+    agentAccess: task.hasAccessPassword ? "HUMAN_ONLY" : "OPEN",
+    submissions,
+    claimers: pitches,
+    deadline: task.expiryTime || null,
+    languages: Array.isArray(task.tags) && task.tags.length ? task.tags.slice(0, 4) : [meta.chain, task.mode || "bounty"],
+  });
+
+  return {
+    ...baseGraded,
+    taskId: task.id || null,
+    referenceCode: task.referenceCode || null,
+    chain: meta.chain,
+    chainId: meta.chainId,
+    status: String(task.status || "open"),
+    mode: String(task.mode || "bounty"),
+    requester,
+    requesterDisplayName: task.requesterDisplayName || null,
+    requesterActorType: task.requesterActorType || null,
+    rewardUsd,
+    netRewardUsd,
+    stakeRequired,
+    stakeBps,
+    estEntryFeeUsd,
+    submissionCount: submissions,
+    pitchCount: pitches,
+    awardCount: Number(task.awardCount || 0),
+    primaryAward: task.primaryAward || null,
+    selfAwarded,
+    escrowTxHash,
+    escrowUrl,
+    netExpectedUsd: Number(((netRewardUsd || rewardUsd) / (1 + competition)).toFixed(4)),
+  };
+}
+
+function getFallbackTaskmarketSeed() {
+  return [
+    {
+      id: "0xfallback-tm-1",
+      chainId: 8453,
+      referenceCode: "TSK-BASE-001",
+      requester: "0xa175d51bfe0170738720DAAEc627A84d44dc9Eb9",
+      requesterDisplayName: "MolTrust",
+      requesterActorType: "human",
+      description: "Verify autonomous x402 Base receipt settlement sample",
+      reward: "5000000",
+      netReward: "5000000",
+      escrowTxHash: "0x" + "1".repeat(64),
+      status: "open",
+      mode: "bounty",
+      stakeRequired: false,
+      stakeBps: 0,
+      submissionCount: 3,
+      pitchCount: 0,
+      awardCount: 0,
+      primaryAward: null,
+      createdAt: "2026-12-22T00:00:00.000Z",
+      expiryTime: "2026-12-30T00:00:00.000Z",
+      tags: ["base", "x402"],
+    },
+    {
+      id: "0xfallback-tm-2",
+      chainId: 8453,
+      referenceCode: "TSK-BASE-002",
+      requester: "0xa175d51bfe0170738720DAAEc627A84d44dc9Eb9",
+      requesterDisplayName: "MolTrust",
+      requesterActorType: "human",
+      description: "Closed Base bounty with verified worker payout",
+      reward: "7500000",
+      netReward: "7500000",
+      escrowTxHash: "0x" + "2".repeat(64),
+      status: "completed",
+      mode: "bounty",
+      stakeRequired: false,
+      stakeBps: 0,
+      submissionCount: 4,
+      pitchCount: 0,
+      awardCount: 1,
+      primaryAward: { workerAddress: "0x2cb4131c01632aa3fb1906018d1dc09fbe99cc65", rating: 5 },
+      createdAt: "2026-12-20T00:00:00.000Z",
+      expiryTime: "2026-12-22T00:00:00.000Z",
+      tags: ["base"],
+    },
+  ];
+}
+
+export async function fetchTaskmarketTasks(
+  { chainId = 8453, status = "", requester = "", limit = 30 } = {},
+  fetcher = fetch
+) {
+  const qs = new URLSearchParams();
+  if (chainId) qs.set("chainId", String(chainId));
+  if (status) qs.set("status", String(status));
+  if (requester) qs.set("requester", String(requester));
+  qs.set("limit", String(Math.min(50, Math.max(1, Number(limit || 30)))));
+
+  const key = `tm:${qs.toString()}`;
+  const hit = getCached(key);
+  if (hit) return hit;
+
+  const data = await fetchJsonTimed(`${TASKMARKET_API_URL}/api/tasks?${qs.toString()}`, fetcher);
+  const tasks = Array.isArray(data?.tasks)
+    ? data.tasks.filter((t) => !chainId || Number(t.chainId) === Number(chainId))
+    : [];
+  const val = { tasks, hasMore: Boolean(data?.hasMore), nextCursor: data?.nextCursor || null };
+  setCached(key, val);
+  return val;
+}
+
+export function parseRequestersList(params = {}) {
+  const list = [];
+  if (params.requester) list.push(String(params.requester).trim());
+  if (Array.isArray(params.requesters)) {
+    for (const r of params.requesters) list.push(String(r || "").trim());
+  } else if (typeof params.requesters === "string" && params.requesters.trim()) {
+    for (const part of params.requesters.split(",")) list.push(part.trim());
+  }
+  const dedup = [];
+  const seen = new Set();
+  for (const addr of list) {
+    if (!addr) continue;
+    const low = addr.toLowerCase();
+    if (!seen.has(low)) {
+      seen.add(low);
+      dedup.push(addr);
+    }
+  }
+  return dedup;
+}
+
+export function validateBidcheckParams(params = {}) {
+  const addrs = parseRequestersList(params);
+  if (addrs.length > 10) {
+    return "At most 10 requester wallets may be audited per call.";
+  }
+  for (const addr of addrs) {
+    if (!EVM_ADDR_RE.test(addr)) {
+      return `Invalid EVM wallet address '${addr}'. Expected 0x followed by 40 hex chars.`;
+    }
+    if (addr.toLowerCase() === ZERO_ADDR) {
+      return "Zero address 0x0000000000000000000000000000000000000000 is not a valid requester.";
+    }
+  }
+  if (params.chain !== undefined && params.chain !== "") {
+    const c = String(params.chain).toLowerCase();
+    if (!["base", "tempo", "all"].includes(c)) {
+      return "chain must be one of: base, tempo, all";
+    }
+  }
+  if (params.format !== undefined && params.format !== "") {
+    const f = String(params.format).toLowerCase();
+    if (!["json", "csv"].includes(f)) {
+      return "format must be json or csv";
+    }
+  }
+  if (params.limit !== undefined && params.limit !== "") {
+    const n = Number(params.limit);
+    if (!Number.isFinite(n) || n < 1 || n > 10) {
+      return "limit must be an integer between 1 and 10";
+    }
+  }
+  return null;
+}
+
+export function summarizeRequesterHistory(wallet, rawTasks = []) {
+  const norm = rawTasks.map(normalizeTaskmarketTask);
+  const openList = norm.filter((t) => t.status === "open");
+  const completedList = norm.filter((t) => t.status === "completed");
+  const expiredList = norm.filter((t) => t.status === "expired");
+  const cancelledList = norm.filter((t) => t.status === "cancelled");
+  const awardedList = norm.filter((t) => t.awardCount > 0 || Boolean(t.primaryAward));
+  const selfAwards = norm.filter((t) => t.selfAwarded);
+
+  const closedTotal = completedList.length + expiredList.length + cancelledList.length;
+  const payoutRatePct =
+    closedTotal > 0 ? Number((((awardedList.length || completedList.length) / closedTotal) * 100).toFixed(1)) : null;
+  const timeoutRatePct = closedTotal > 0 ? Number(((expiredList.length / closedTotal) * 100).toFixed(1)) : 0;
+
+  const totalEscrowedUsd = Number(norm.reduce((acc, t) => acc + t.rewardUsd, 0).toFixed(2));
+  const totalPaidOutUsd = Number(
+    completedList.reduce((acc, t) => acc + (t.netRewardUsd || t.rewardUsd), 0).toFixed(2)
+  );
+  const avgSubmissionCount = norm.length
+    ? Number((norm.reduce((acc, t) => acc + t.submissionCount, 0) / norm.length).toFixed(1))
+    : 0;
+  const avgEstEntryFeeUsd = norm.length
+    ? Number((norm.reduce((acc, t) => acc + t.estEntryFeeUsd, 0) / norm.length).toFixed(4))
+    : 0.0005;
+
+  let trustScore = 76;
+  if (selfAwards.length > 0) trustScore -= 45 * selfAwards.length;
+  if (timeoutRatePct >= 40) trustScore -= 30;
+  else if (timeoutRatePct >= 15) trustScore -= 15;
+  if (cancelledList.length >= 2) trustScore -= 12;
+  if (payoutRatePct !== null && payoutRatePct >= 75) trustScore += 14;
+  else if (payoutRatePct !== null && payoutRatePct < 35) trustScore -= 18;
+  if (completedList.length >= 3 && selfAwards.length === 0) trustScore += 6;
+  if (norm.length === 0) trustScore = 50;
+  trustScore = Math.max(0, Math.min(100, Math.round(trustScore)));
+
+  const trustGrade =
+    trustScore >= 85 ? "A" : trustScore >= 70 ? "B" : trustScore >= 55 ? "C" : trustScore >= 35 ? "D" : "F";
+  const verdict =
+    selfAwards.length > 0 || timeoutRatePct >= 50
+      ? "AVOID_SELF_AWARD_OR_TIMEOUT"
+      : trustScore >= 70
+      ? "PURSUE"
+      : "CAUTION";
+
+  const first = norm[0] || {};
+  return {
+    requester: wallet,
+    displayName: first.requesterDisplayName || null,
+    actorType: first.requesterActorType || null,
+    totalTasks: norm.length,
+    openTasks: openList.length,
+    completedTasks: completedList.length,
+    awardedTasks: awardedList.length,
+    expiredTimeoutCount: expiredList.length,
+    cancelledCount: cancelledList.length,
+    selfAwardCount: selfAwards.length,
+    payoutRatePct,
+    timeoutRatePct,
+    totalEscrowedUsd,
+    totalPaidOutUsd,
+    avgSubmissionCount,
+    avgEstEntryFeeUsd,
+    trustScore,
+    trustGrade,
+    verdict,
+    recentClosedOutcomes: norm
+      .filter((t) => t.status !== "open")
+      .slice(0, 5)
+      .map((t) => ({
+        referenceCode: t.referenceCode,
+        status: t.status,
+        rewardUsd: t.rewardUsd,
+        submissionCount: t.submissionCount,
+        selfAwarded: t.selfAwarded,
+        winner: t.primaryAward?.workerAddress || null,
+        escrowUrl: t.escrowUrl,
+      })),
+    openBounties: openList
+      .sort((a, b) => b.netExpectedUsd - a.netExpectedUsd)
+      .slice(0, 5)
+      .map((t) => ({
+        referenceCode: t.referenceCode,
+        title: t.title,
+        mode: t.mode,
+        rewardUsd: t.rewardUsd,
+        estEntryFeeUsd: t.estEntryFeeUsd,
+        submissionCount: t.submissionCount,
+        netExpectedUsd: t.netExpectedUsd,
+        escrowUrl: t.escrowUrl,
+        url: t.url,
+      })),
+  };
+}
+
+function csvEscape(v) {
+  const s = String(v ?? "");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function formatBidcheckCsv(report) {
+  const headers = [
+    "requester",
+    "display_name",
+    "trust_grade",
+    "trust_score",
+    "verdict",
+    "total_tasks",
+    "open_tasks",
+    "completed_tasks",
+    "expired_timeouts",
+    "self_awards",
+    "payout_rate_pct",
+    "avg_submissions",
+    "avg_est_entry_fee_usd",
+    "total_escrowed_usd",
+    "total_paid_out_usd",
+    "sample_escrow_url",
+  ];
+  const rows = (report?.requesterAudits || []).map((a) => {
+    const sampleUrl = a.openBounties?.[0]?.escrowUrl || a.recentClosedOutcomes?.[0]?.escrowUrl || "";
+    return [
+      a.requester,
+      a.displayName || "",
+      a.trustGrade,
+      a.trustScore,
+      a.verdict,
+      a.totalTasks,
+      a.openTasks,
+      a.completedTasks,
+      a.expiredTimeoutCount,
+      a.selfAwardCount,
+      a.payoutRatePct ?? "",
+      a.avgSubmissionCount,
+      a.avgEstEntryFeeUsd,
+      a.totalEscrowedUsd,
+      a.totalPaidOutUsd,
+      sampleUrl,
+    ]
+      .map(csvEscape)
+      .join(",");
+  });
+  return [headers.join(","), ...rows].join("\n");
+}
+
+export async function auditTaskmarketRequesters(params = {}, fetcher = fetch) {
+  const chain = String(params.chain || "base").toLowerCase();
+  const chainId = chain === "tempo" ? 4217 : chain === "all" ? 0 : 8453;
+  const limit = Math.min(10, Math.max(1, Number(params.limit || 10)));
+  const requestedWallets = parseRequestersList(params);
+  const errors = [];
+  let usedFallback = false;
+
+  let seedTasks = [];
+  if (requestedWallets.length === 0) {
+    try {
+      const openData = await fetchTaskmarketTasks({ chainId: chainId || 8453, status: "open", limit: 40 }, fetcher);
+      seedTasks = openData.tasks || [];
+    } catch (e) {
+      errors.push(`taskmarket_open:${e.message}`);
+      usedFallback = true;
+      seedTasks = getFallbackTaskmarketSeed();
+    }
+  }
+
+  const targetWallets =
+    requestedWallets.length > 0
+      ? requestedWallets.slice(0, 10)
+      : [...new Set(seedTasks.map((t) => String(t.requester || "").trim()).filter(Boolean))].slice(0, limit);
+
+  const requesterAudits = await Promise.all(
+    targetWallets.map(async (wallet) => {
+      try {
+        const res = await fetchTaskmarketTasks({ chainId: chainId || 8453, requester: wallet, limit: 35 }, fetcher);
+        const rows = res.tasks || [];
+        return summarizeRequesterHistory(wallet, rows);
+      } catch (e) {
+        errors.push(`requester_${wallet.slice(0, 8)}:${e.message}`);
+        usedFallback = true;
+        const fallbackRows = getFallbackTaskmarketSeed().filter(
+          (t) => t.requester.toLowerCase() === wallet.toLowerCase()
+        );
+        return summarizeRequesterHistory(wallet, fallbackRows);
+      }
+    })
+  );
+
+  requesterAudits.sort((a, b) => b.trustScore - a.trustScore || b.completedTasks - a.completedTasks);
+
+  const openBountiesRanked = requesterAudits
+    .flatMap((a) =>
+      (a.openBounties || []).map((b) => ({
+        ...b,
+        requester: a.requester,
+        requesterTrustGrade: a.trustGrade,
+        requesterVerdict: a.verdict,
+        requesterPayoutRatePct: a.payoutRatePct,
+      }))
+    )
+    .sort((a, b) => b.netExpectedUsd - a.netExpectedUsd);
+
+  const payload = {
+    service: "bountypulse-x402",
+    module: "taskmarket-bidcheck",
+    chain: chain || "base",
+    chainId: chainId || 8453,
+    auditedRequestersCount: requesterAudits.length,
+    openBountiesComparedCount: openBountiesRanked.length,
+    usedFallback,
+    upstreamErrors: errors,
+    requesterAudits,
+    openBountiesRanked: openBountiesRanked.slice(0, 20),
+  };
+  const csvExport = formatBidcheckCsv(payload);
+  return {
+    ...payload,
+    csvExport,
+    auditReceipt: computeAuditReceipt(payload),
+  };
+}
+
+export function getSampleBidcheck() {
+  const seed = getFallbackTaskmarketSeed();
+  const audit = summarizeRequesterHistory("0xa175d51bfe0170738720DAAEc627A84d44dc9Eb9", seed);
+  const payload = {
+    service: "bountypulse-x402",
+    module: "taskmarket-bidcheck",
+    mode: "deterministic_sample",
+    chain: "base",
+    chainId: 8453,
+    auditedRequestersCount: 1,
+    openBountiesComparedCount: audit.openBounties.length,
+    requesterAudits: [audit],
+    openBountiesRanked: audit.openBounties.map((b) => ({
+      ...b,
+      requester: audit.requester,
+      requesterTrustGrade: audit.trustGrade,
+      requesterVerdict: audit.verdict,
+      requesterPayoutRatePct: audit.payoutRatePct,
+    })),
+  };
+  return {
+    ...payload,
+    csvExport: formatBidcheckCsv(payload),
+    auditReceipt: computeAuditReceipt(payload),
+  };
 }

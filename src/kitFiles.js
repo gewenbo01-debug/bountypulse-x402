@@ -144,6 +144,24 @@ http.createServer(async (req, res) => {
 `,
     },
     {
+      name: "taskmarket-bidcheck.mjs",
+      content: `const API = "https://api.taskmarket.dev/api/tasks";
+
+export async function auditTaskmarketRequester(requester) {
+  const url = requester ? \`\${API}?chainId=8453&requester=\${requester}&limit=30\` : \`\${API}?chainId=8453&status=open&limit=25\`;
+  const data = await fetch(url).then((r) => r.json());
+  const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+  const selfAwards = tasks.filter((t) => t.primaryAward?.workerAddress?.toLowerCase() === String(t.requester || "").toLowerCase());
+  const expired = tasks.filter((t) => t.status === "expired");
+  return { requester: requester || "open-feed", total: tasks.length, expired: expired.length, selfAwards: selfAwards.length };
+}
+
+if (import.meta.url === \`file://\${process.argv[1]}\`) {
+  console.log(JSON.stringify(await auditTaskmarketRequester(process.argv[2] || ""), null, 2));
+}
+`,
+    },
+    {
       name: "grants-playbook.md",
       content: `# 2026 Solo Builder & AI Agent Grants Playbook
 

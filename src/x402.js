@@ -29,13 +29,39 @@ export function buildPaymentRequiredBody({
 }) {
   const requirements = buildPaymentRequirements({ amountAtomic, resourceUrl, description });
   const priceUsd = (Number(amountAtomic) / 1e6).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+  const method = bazaarMeta?.method || "GET";
   const queryParams = bazaarMeta?.queryParams || { source: "all", excludeSlop: "true" };
+  const bodyParams = bazaarMeta?.bodyParams || { chain: "base", limit: 10 };
+  const requiredParams = bazaarMeta?.requiredParams || [];
   const outputExample = bazaarMeta?.outputExample || {
     service: "bountypulse-x402",
     scannedTotal: 35,
     slopBlockedCount: 12,
     opportunities: [{ id: "opire-1", source: "opire", rewardUsd: 150, roiScore: 88, grade: "A", slop: false }],
   };
+
+  const inputInfo =
+    method === "GET"
+      ? { type: "http", method, queryParams }
+      : { type: "http", method, bodyType: "json", body: bodyParams };
+
+  const inputSchemaProps =
+    method === "GET"
+      ? {
+          queryParams: bazaarMeta?.querySchema || {
+            type: "object",
+            properties: Object.fromEntries(Object.keys(queryParams).map((k) => [k, { type: "string" }])),
+            required: requiredParams,
+          },
+        }
+      : {
+          bodyType: { type: "string", const: "json" },
+          body: bazaarMeta?.bodySchema || {
+            type: "object",
+            properties: Object.fromEntries(Object.keys(bodyParams).map((k) => [k, { type: "string" }])),
+            required: requiredParams,
+          },
+        };
 
   return {
     x402Version: 2,
@@ -49,15 +75,13 @@ export function buildPaymentRequiredBody({
     accepts: [requirements],
     extensions: {
       bazaar: {
-        name: "BountyPulse x402",
+        name: bazaarMeta?.name || "BountyPulse x402",
         discoverable: true,
         category: "developer-economics",
-        tags: ["bounties", "web3-grants", "opire", "superteam", "anti-slop", "x402", "base-usdc"],
+        tags: ["bounties", "taskmarket", "web3-grants", "opire", "superteam", "anti-slop", "x402", "base-usdc"],
         info: {
           input: {
-            type: "http",
-            method: "GET",
-            queryParams,
+            ...inputInfo,
             headers: {
               "PAYMENT-SIGNATURE": "x402 EIP-3009 USDC payment signature (Base mainnet)",
             },
@@ -74,16 +98,10 @@ export function buildPaymentRequiredBody({
             input: {
               type: "object",
               properties: {
-                method: { type: "string", const: "GET" },
-                queryParams: bazaarMeta?.querySchema || {
-                  type: "object",
-                  properties: {
-                    source: { type: "string", description: "all, opire, superteam, or github" },
-                    excludeSlop: { type: "string", description: "true or false" },
-                  },
-                },
+                method: { type: "string", const: method },
+                ...inputSchemaProps,
               },
-              required: ["method", "queryParams"],
+              required: ["method", method === "GET" ? "queryParams" : "body"],
             },
             output: {
               type: "object",
@@ -91,8 +109,10 @@ export function buildPaymentRequiredBody({
                 type: { type: "string", const: "json" },
                 example: { type: "object" },
               },
+              required: ["type"],
             },
           },
+          required: ["input", "output"],
         },
       },
     },
@@ -107,6 +127,21 @@ export function buildPaymentRequiredBody({
 
 export function encodeBase64Json(obj) {
   return Buffer.from(JSON.stringify(obj), "utf8").toString("base64");
+}
+
+export function buildCompactPaymentHeader({ amountAtomic, resourceUrl, description, bazaarMeta = null }) {
+  const full = buildPaymentRequiredBody({
+    amountAtomic,
+    resourceUrl,
+    description,
+    bazaarMeta: { ...(bazaarMeta || {}), outputExample: { ok: true } },
+  });
+  return encodeBase64Json({
+    x402Version: 2,
+    resource: full.resource,
+    accepts: full.accepts,
+    extensions: full.extensions,
+  });
 }
 
 export function extractPaymentHeader(headers, meta = null) {

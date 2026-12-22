@@ -1,5 +1,5 @@
 /**
- * Shared HTTP router for Vercel Serverless (api/index.js) and local Node server (server.js).
+ * Shared HTTP router for Aliyun FC Gateway, Vercel Serverless (api/index.js), and local Node server (server.js).
  */
 
 import fs from "node:fs";
@@ -7,12 +7,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   auditBountyTarget,
+  auditTaskmarketRequesters,
   fetchLiveBountyFeed,
+  formatBidcheckCsv,
   getGrantsFeed,
   getSampleAudit,
+  getSampleBidcheck,
   getSampleFeed,
   getSampleGrants,
   validateAuditParams,
+  validateBidcheckParams,
   validateFeedParams,
 } from "./bountyEngine.js";
 import {
@@ -35,6 +39,7 @@ import {
   verifyOnChainStablecoinOrder,
 } from "./txVerifier.js";
 import {
+  buildCompactPaymentHeader,
   buildPaymentRequiredBody,
   encodeBase64Json,
   extractPaymentHeader,
@@ -92,13 +97,31 @@ function getBaseUrl(req) {
   return `${proto}://${host}`;
 }
 
-async function handlePaidX402Route({ req, res, baseUrl, amountAtomic, description, bazaarMeta, validateInput, runner }) {
+function encodePaymentHeaderSafe({ amountAtomic, resourceUrl, description, bazaarMeta, body }) {
+  const encoded = encodeBase64Json(body);
+  if (encoded.length <= 8192) return encoded;
+  return buildCompactPaymentHeader({ amountAtomic, resourceUrl, description, bazaarMeta });
+}
+
+async function handlePaidX402Route({
+  req,
+  res,
+  baseUrl,
+  amountAtomic,
+  description,
+  bazaarMeta,
+  validateInput,
+  runner,
+  format = "json",
+}) {
   const resourceUrl = `${baseUrl}${new URL(req.url, baseUrl).pathname}`;
   const paymentPayload = extractPaymentHeader(req.headers);
 
   if (!paymentPayload) {
     const body = buildPaymentRequiredBody({ amountAtomic, resourceUrl, description, bazaarMeta });
-    return sendJson(req, res, 402, body, { "PAYMENT-REQUIRED": encodeBase64Json(body) });
+    return sendJson(req, res, 402, body, {
+      "PAYMENT-REQUIRED": encodePaymentHeaderSafe({ amountAtomic, resourceUrl, description, bazaarMeta, body }),
+    });
   }
 
   const inputError = validateInput ? validateInput() : null;
@@ -112,11 +135,21 @@ async function handlePaidX402Route({ req, res, baseUrl, amountAtomic, descriptio
       ...buildPaymentRequiredBody({ amountAtomic, resourceUrl, description, bazaarMeta }),
       verificationFailedReason: settled.reason,
     };
-    return sendJson(req, res, 402, body, { "PAYMENT-REQUIRED": encodeBase64Json(body) });
+    return sendJson(req, res, 402, body, {
+      "PAYMENT-REQUIRED": encodePaymentHeaderSafe({ amountAtomic, resourceUrl, description, bazaarMeta, body }),
+    });
   }
 
   const result = await runner();
   const receiptHeader = encodeBase64Json({ success: true, payer: settled.payer, settlement: settled.settlement });
+  if (String(format).toLowerCase() === "csv") {
+    return sendRaw(req, res, 200, result.csvExport || formatBidcheckCsv(result), {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="bountypulse-bidcheck.csv"',
+      "PAYMENT-RESPONSE": receiptHeader,
+      "X-PAYMENT-RESPONSE": receiptHeader,
+    });
+  }
   return sendJson(
     req,
     res,
@@ -147,6 +180,13 @@ export async function routeRequest(req, res) {
       payTo: PAY_TO_ADDRESS,
       ens: "gewenbo.eth",
       network: "eip155:8453",
+      mcpTools: MCP_TOOLS.length,
+      paidEndpoints: [
+        { path: "/api/bounties/bidcheck", usd: PRICING.bidcheckUsd },
+        { path: "/api/bounties/feed", usd: PRICING.feedUsd },
+        { path: "/api/bounties/audit", usd: PRICING.auditUsd },
+        { path: "/api/grants/feed", usd: PRICING.grantsUsd },
+      ],
     });
   }
 
@@ -219,6 +259,9 @@ export async function routeRequest(req, res) {
   if (pathname === "/api/sample/grants" && isGetOrHead) {
     return sendJson(req, res, 200, getSampleGrants());
   }
+  if (pathname === "/api/sample/bidcheck" && isGetOrHead) {
+    return sendJson(req, res, 200, getSampleBidcheck());
+  }
 
   if (pathname === "/api/preview/feed" && isGetOrHead) {
     const err = validateFeedParams(query);
@@ -245,6 +288,52 @@ export async function routeRequest(req, res) {
     }
   }
 
+  if (pathname === "/api/preview/bidcheck" && (isGetOrHead || req.method === "POST")) {
+    const params = req.method === "POST" ? { ...query, ...(await readJsonBody(req)) } : query;
+    const err = validateBidcheckParams(params);
+    if (err) return sendJson(req, res, 400, { error: err });
+    const data = await auditTaskmarketRequesters({
+      ...params,
+      limit: Math.min(5, Number(params.limit || 5)),
+    });
+    if (String(params.format || "").toLowerCase() === "csv") {
+      return sendRaw(req, res, 200, data.csvExport, { "Content-Type": "text/csv; charset=utf-8" });
+    }
+    return sendJson(req, res, 200, data);
+  }
+
+  if (pathname === "/api/bounties/bidcheck" && (isGetOrHead || req.method === "POST")) {
+    const params = req.method === "POST" ? { ...query, ...(await readJsonBody(req)) } : query;
+    const method = req.method === "POST" ? "POST" : "GET";
+    return handlePaidX402Route({
+      req,
+      res,
+      baseUrl,
+      amountAtomic: PRICING.bidcheckAtomic,
+      description:
+        "Compare Taskmarket bounties on Base by competition, entry fee & requester history (1-10 wallets, JSON/CSV, $0.005 Base USDC)",
+      format: params.format || "json",
+      bazaarMeta: {
+        method,
+        queryParams: { chain: "base", limit: "10", format: "json" },
+        bodyParams: { chain: "base", limit: 10, format: "json" },
+        querySchema: {
+          type: "object",
+          properties: {
+            requester: { type: "string", description: "Optional 0x Taskmarket requester wallet on Base" },
+            requesters: { type: "string", description: "Optional comma-separated list of up to 10 0x wallets" },
+            chain: { type: "string", description: "base, tempo, or all" },
+            format: { type: "string", description: "json or csv" },
+            limit: { type: "string", description: "1 to 10 active requesters" },
+          },
+        },
+        outputExample: getSampleBidcheck(),
+      },
+      validateInput: () => validateBidcheckParams(params),
+      runner: () => auditTaskmarketRequesters(params),
+    });
+  }
+
   if (pathname === "/api/bounties/feed" && (isGetOrHead || req.method === "POST")) {
     const params = req.method === "POST" ? { ...query, ...(await readJsonBody(req)) } : query;
     return handlePaidX402Route({
@@ -253,7 +342,7 @@ export async function routeRequest(req, res) {
       baseUrl,
       amountAtomic: PRICING.feedAtomic,
       description: "Live escrow-verified & anti-slop filtered bounty feed ($0.005 Base USDC)",
-      bazaarMeta: { queryParams: { source: "all", excludeSlop: "true" } },
+      bazaarMeta: { method: req.method === "POST" ? "POST" : "GET", queryParams: { source: "all", excludeSlop: "true" } },
       validateInput: () => validateFeedParams(params),
       runner: () =>
         fetchLiveBountyFeed({
@@ -276,7 +365,10 @@ export async function routeRequest(req, res) {
       baseUrl,
       amountAtomic: PRICING.auditAtomic,
       description: "Single bounty issue/listing escrow, bot saturation & trap audit ($0.004 Base USDC)",
-      bazaarMeta: { queryParams: { url: "https://github.com/radumarias/rencfs/issues/3" } },
+      bazaarMeta: {
+        method: req.method === "POST" ? "POST" : "GET",
+        queryParams: { url: "https://github.com/radumarias/rencfs/issues/3" },
+      },
       validateInput: () => validateAuditParams(params),
       runner: () => auditBountyTarget(params),
     });
@@ -290,7 +382,7 @@ export async function routeRequest(req, res) {
       baseUrl,
       amountAtomic: PRICING.grantsAtomic,
       description: "Active Web3 & open-source grants feed with ticket sizes & eligibility ($0.003 Base USDC)",
-      bazaarMeta: { queryParams: { ecosystem: "Base" } },
+      bazaarMeta: { method: req.method === "POST" ? "POST" : "GET", queryParams: { ecosystem: "Base" } },
       validateInput: () => null,
       runner: () =>
         getGrantsFeed({
@@ -309,7 +401,7 @@ export async function routeRequest(req, res) {
   if (pathname === "/api/sample-kit" && isGetOrHead) {
     return sendRaw(req, res, 200, buildSampleZipBuffer(), {
       "Content-Type": "application/zip",
-      "Content-Disposition": 'attachment; filename="bountypulse-sample-kit-v1.0.zip"',
+      "Content-Disposition": 'attachment; filename="bountypulse-sample-kit-v1.1.zip"',
     });
   }
 
@@ -326,7 +418,7 @@ export async function routeRequest(req, res) {
     }
     return sendRaw(req, res, 200, buildZipBuffer(), {
       "Content-Type": "application/zip",
-      "Content-Disposition": 'attachment; filename="bountypulse-hunter-kit-v1.0.zip"',
+      "Content-Disposition": 'attachment; filename="bountypulse-hunter-kit-v1.1.zip"',
     });
   }
 
@@ -339,6 +431,7 @@ export async function routeRequest(req, res) {
   if (pathname === "/mcp" && isGetOrHead) {
     return sendJson(req, res, 200, {
       name: SERVICE_NAME,
+      version: SERVICE_VERSION,
       transport: "streamable-http",
       endpoint: `${baseUrl}/mcp`,
       tools: MCP_TOOLS.map((t) => t.name),
@@ -351,6 +444,30 @@ export async function routeRequest(req, res) {
   }
 
   if (pathname === "/report" && isGetOrHead) {
+    if (query.mode === "bidcheck") {
+      const report =
+        query.requester || query.requesters
+          ? await auditTaskmarketRequesters(query).catch(() => getSampleBidcheck())
+          : getSampleBidcheck();
+      const first = report.requesterAudits?.[0] || {};
+      return sendHtml(
+        req,
+        res,
+        200,
+        renderReportPage({
+          recommendation: `${first.verdict || "PURSUE"} · Payout Rate ${first.payoutRatePct ?? "N/A"}% · Self-Awards ${first.selfAwardCount ?? 0}`,
+          opportunity: {
+            source: "taskmarket-bidcheck",
+            grade: first.trustGrade || "B",
+            roiScore: first.trustScore ?? 75,
+            title: `Taskmarket Bidcheck (${report.auditedRequestersCount} Requesters · ${report.openBountiesComparedCount} Open)`,
+            flags: first.selfAwardCount ? ["SELF_AWARD_DETECTED"] : [],
+            agentExecutable: first.verdict !== "AVOID_SELF_AWARD_OR_TIMEOUT",
+          },
+          raw: report,
+        })
+      );
+    }
     const audit = query.url || query.title ? await auditBountyTarget(query).catch(() => getSampleAudit()) : getSampleAudit();
     return sendHtml(req, res, 200, renderReportPage(audit));
   }

@@ -1,13 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.gewenbo01-debug/bountypulse-x402",
-  "title": "BountyPulse x402 — Escrow-Verified Bounty, Grant & Anti-Slop Radar",
-  "description": "Zero-key Opire, Superteam, GitHub & Web3 Grant feed with anti-slop ROI grading.",
+  "title": "BountyPulse x402 — Taskmarket Bidcheck, Bounty & Grant Radar",
+  "description": "Zero-key Taskmarket Bidcheck, Opire, Superteam & Grant radar with anti-slop ROI grading.",
   "repository": {
     "url": "https://github.com/gewenbo01-debug/bountypulse-x402",
     "source": "github"
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "remotes": [
     {
       "type": "streamable-http",
