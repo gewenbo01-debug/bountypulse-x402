@@ -218,6 +218,23 @@ export function buildOpenApiSpec(baseUrl = CANONICAL_URL) {
             protocols: [{ x402: { network: "eip155:8453", asset: "USDC" } }],
             price: { mode: "fixed", amount: "0.005", currency: "USD" },
           },
+          requestBody: {
+            required: false,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    requester: { type: "string" },
+                    requesters: { type: "string" },
+                    chain: { type: "string", enum: ["base", "tempo", "all"] },
+                    format: { type: "string", enum: ["json", "csv"] },
+                    limit: { type: "integer" },
+                  },
+                },
+              },
+            },
+          },
           responses: {
             "200": { description: "Taskmarket Bidcheck JSON or CSV report with SHA-256 auditReceipt" },
             "402": { description: "x402 Payment Required ($0.005 Base USDC)" },

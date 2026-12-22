@@ -60,7 +60,7 @@ export const MCP_TOOLS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        url: { type: "string", description: "github.com/.../issues/N or earn.superteam.fun/listing/... URL" },
+        url: { type: "string", format: "uri", maxLength: 512, description: "github.com/.../issues/N or earn.superteam.fun/listing/... URL" },
         title: { type: "string", description: "Manual title if no URL is provided" },
         description: { type: "string", description: "Optional issue body or requirements" },
         rewardUsd: { type: "number", description: "Optional stated reward in USD" },
@@ -153,7 +153,7 @@ export const MCP_TOOLS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        url: { type: "string" },
+        url: { type: "string", format: "uri", maxLength: 512 },
         title: { type: "string" },
         description: { type: "string" },
         rewardUsd: { type: "number" },
